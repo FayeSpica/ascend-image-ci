@@ -53,6 +53,10 @@ on:
         required: false
         type: string
         default: ''
+      verify_mindiesd:
+        description: 'Expected MindIE-SD package version in the pushed image'
+        type: string
+        default: ''
     secrets:
       QUAY_PASSWORD:
         description: 'Quay password/token for pushing images'
@@ -190,6 +194,15 @@ jobs:
             ${{ inputs.build_args }}
             ${{ inputs.max_jobs != '' && format('MAX_JOBS={0}', inputs.max_jobs) || '' }}
             ${{ inputs.max_jobs != '' && format('BUILD_DIAG_EXPECTED_JOBS={0}', inputs.max_jobs) || '' }}
+
+      - name: Verify MindIE-SD in pushed image
+        if: ${{ inputs.verify_mindiesd != '' }}
+        env:
+          IMAGE: ${{ inputs.image }}:${{ inputs.image_tag }}-${{ matrix.arch.tag }}
+          EXPECTED: ${{ inputs.verify_mindiesd }}
+        run: |
+          docker run --rm --pull always --entrypoint python3 "$IMAGE" -c \
+            'import sys; from importlib.metadata import version; actual = version("mindiesd"); print(f"MindIE-SD: {actual}"); sys.exit(actual != sys.argv[1])' "$EXPECTED"
 
       - name: Stop resource diagnostics
         if: ${{ always() && inputs.max_jobs != '' }}

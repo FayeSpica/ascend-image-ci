@@ -1,17 +1,17 @@
 # Manually build vllm-omni images for every supported Ascend variant.
-# The Dockerfile is kept in this repository and clones vllm-omni at build time.
+# Build the Dockerfile from the same Omni checkout as the source.
 name: Build Omni images
 
 on:
   workflow_dispatch:
     inputs:
       omni_repo:
-        description: 'vllm-omni Git repository URL'
+        description: 'vllm-omni GitHub repository (owner/name)'
         type: string
         required: true
-        default: 'https://github.com/vllm-project/vllm-omni.git'
+        default: 'vllm-project/vllm-omni'
       omni_ref:
-        description: 'vllm-omni branch or tag to clone. Ignored when omni_commit is set.'
+        description: 'vllm-omni branch or tag to check out. Ignored when omni_commit is set.'
         type: string
         required: true
         default: 'main'
@@ -51,29 +51,23 @@ jobs:
         variant:
           - key: omni-a2
             suffix: ''
-            patch_310p_triton_residue: '0'
           - key: omni-a3
             suffix: '-a3'
-            patch_310p_triton_residue: '0'
           - key: omni-a5
             suffix: '-a5'
-            patch_310p_triton_residue: '0'
           - key: omni-310p
             suffix: '-310p'
-            patch_310p_triton_residue: '1'
     uses: ./.github/workflows/_build_push_image.yaml
     with:
-      source_repo: ${{ github.repository }}
-      source_ref: ${{ github.sha }}
-      dockerfile: docker/vllm-omni/Dockerfile.npu
+      source_repo: ${{ inputs.omni_repo }}
+      source_ref: ${{ inputs.omni_commit || inputs.omni_ref }}
+      dockerfile: docker/Dockerfile.npu
       image: ${{ inputs.omni_image }}
       image_tag: ${{ inputs.omni_tag }}${{ matrix.variant.suffix }}
       artifact_key: ${{ matrix.variant.key }}
       build_args: |
         VLLM_ASCEND_IMAGE=${{ inputs.vllm_ascend_image }}
-        VLLM_ASCEND_TAG=${{ inputs.vllm_ascend_base_tag }}${{ matrix.variant.suffix }}
-        VLLM_OMNI_REPO=${{ inputs.omni_repo }}
-        VLLM_OMNI_REF=${{ inputs.omni_ref }}
-        VLLM_OMNI_COMMIT=${{ inputs.omni_commit }}
-        PATCH_310P_TRITON_RESIDUE=${{ matrix.variant.patch_310p_triton_residue }}
+        VLLM_ASCEND_VERSION=${{ inputs.vllm_ascend_base_tag }}
+        VLLM_ASCEND_DEVICE_SUFFIX=${{ matrix.variant.suffix }}
+      verify_mindiesd: '3.3.0'
     secrets: inherit
