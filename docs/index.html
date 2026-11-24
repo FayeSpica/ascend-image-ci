@@ -188,6 +188,7 @@
           <div class="field"><label for="platform">平台</label><select id="platform" required><option value="huggingface">huggingface</option><option value="modelscope">modelscope</option></select></div>
           <div class="field"><label for="organization">组织</label><input id="organization" placeholder="Qwen" /></div>
           <div class="field full"><label for="modelName" id="nameLabel">模型名称</label><input id="modelName" required placeholder="Qwen3-TTS-12Hz-1.7B-Base" /></div>
+          <div class="field full"><label for="revision">Revision（可选）</label><input id="revision" placeholder="分支、标签或 commit SHA；留空使用默认版本" /></div>
           <div class="field full"><label for="localDir">本地目录（可选）</label><input id="localDir" placeholder="/root/.cache/custom-path" /></div>
           <div class="field full" id="hardwareField"><label>同步到</label><div class="checks" id="hardwareChecks"></div></div>
         </div>
@@ -203,6 +204,11 @@
       const modelKey = (m) => [m.platform, m.organization, m.model_name].join("\u0000");
       const datasetKey = (d) => [d.platform, d.organization, d.dataset_name].join("\u0000");
       const repoId = (item, type) => [item.organization, type === "model" ? item.model_name : item.dataset_name].filter(Boolean).join("/");
+      const shellArg = (value) => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+      function downloadCommand(resource, type) {
+        if (resource.platform !== "huggingface") return "";
+        return `hf download ${type === "dataset" ? "--repo-type dataset " : ""}${shellArg(repoId(resource, type))}${resource.revision ? ` --revision ${shellArg(resource.revision)}` : ""}`;
+      }
       const labels = { a2: "A2", a3: "A3", a5: "A5", "310p": "310P" };
 
       function normalizeConfig(raw) {
@@ -385,9 +391,9 @@
       function modelRow(model) {
         const key = modelKey(model);
         const id = repoId(model, "model");
-        const command = model.platform === "huggingface" ? `hf download ${id}` : "";
+        const command = downloadCommand(model, "model");
         const row = document.createElement("tr");
-        row.innerHTML = `<td><div class="model-identity"><div><div class="repo-id">${escapeHtml(id)}</div><div class="model-meta">${escapeHtml(model.platform)}</div></div></div></td><td class="command-cell"></td>${HARDWARE.map((hw) => `<td class="hw" data-hw-column="${hw}"><button class="toggle ${hasModel(hw, key) ? "on" : ""}" data-key="${hw}" title="切换 ${labels[hw]}" aria-label="${labels[hw]} ${hasModel(hw, key) ? "已启用" : "未启用"}"></button></td>`).join("")}<td class="action"><button class="icon-button" title="删除模型" aria-label="删除模型">×</button></td>`;
+        row.innerHTML = `<td><div class="model-identity"><div><div class="repo-id">${escapeHtml(id)}</div><div class="model-meta">${escapeHtml(model.platform)}${model.revision ? ` · revision: ${escapeHtml(model.revision)}` : ""}</div></div></div></td><td class="command-cell"></td>${HARDWARE.map((hw) => `<td class="hw" data-hw-column="${hw}"><button class="toggle ${hasModel(hw, key) ? "on" : ""}" data-key="${hw}" title="切换 ${labels[hw]}" aria-label="${labels[hw]} ${hasModel(hw, key) ? "已启用" : "未启用"}"></button></td>`).join("")}<td class="action"><button class="icon-button" title="删除模型" aria-label="删除模型">×</button></td>`;
         if (model.platform === "huggingface") {
           sourceLink(row, id, "model");
           const owner = model.organization || (id === "gpt2" ? "openai-community" : "");
@@ -441,9 +447,9 @@
       function datasetRow(dataset) {
         const id = repoId(dataset, "dataset");
         const key = datasetKey(dataset);
-        const command = dataset.platform === "huggingface" ? `hf download --repo-type dataset ${id}` : "";
+        const command = downloadCommand(dataset, "dataset");
         const row = document.createElement("tr");
-        row.innerHTML = `<td><div class="repo-id">${escapeHtml(id)}</div><div class="model-meta">${escapeHtml(dataset.platform)}</div></td><td class="command-cell"></td>${HARDWARE.map((hw) => `<td class="hw" data-hw-column="${hw}"><button class="toggle ${hasDataset(hw, key) ? "on" : ""}" data-key="${hw}" title="切换 ${labels[hw]}" aria-label="${labels[hw]} ${hasDataset(hw, key) ? "已启用" : "未启用"}"></button></td>`).join("")}<td class="action"><button class="icon-button" title="删除数据集" aria-label="删除数据集">×</button></td>`;
+        row.innerHTML = `<td><div class="repo-id">${escapeHtml(id)}</div><div class="model-meta">${escapeHtml(dataset.platform)}${dataset.revision ? ` · revision: ${escapeHtml(dataset.revision)}` : ""}</div></td><td class="command-cell"></td>${HARDWARE.map((hw) => `<td class="hw" data-hw-column="${hw}"><button class="toggle ${hasDataset(hw, key) ? "on" : ""}" data-key="${hw}" title="切换 ${labels[hw]}" aria-label="${labels[hw]} ${hasDataset(hw, key) ? "已启用" : "未启用"}"></button></td>`).join("")}<td class="action"><button class="icon-button" title="删除数据集" aria-label="删除数据集">×</button></td>`;
         if (dataset.platform === "huggingface") sourceLink(row, id, "dataset");
         row.querySelector(".command-cell").append(commandNode(command, dataset.platform));
         row.querySelectorAll(".toggle").forEach((button) => button.addEventListener("click", () => toggleDatasetHardware(button.dataset.key, dataset)));
@@ -501,6 +507,7 @@
         $("platform").value = resource?.platform || "huggingface";
         $("organization").value = resource?.organization || "";
         $("modelName").value = type === "model" ? resource?.model_name || "" : resource?.dataset_name || "";
+        $("revision").value = resource?.revision || "";
         $("localDir").value = resource?.local_dir || "";
         $("hardwareChecks").replaceChildren(...HARDWARE.map((hw) => {
           const label = document.createElement("label"); label.className = "check";
@@ -518,6 +525,7 @@
         const isModel = state.resourceType === "model";
         const resource = { platform: $("platform").value, organization: $("organization").value.trim() };
         resource[isModel ? "model_name" : "dataset_name"] = $("modelName").value.trim();
+        const revision = $("revision").value.trim(); if (revision) resource.revision = revision;
         const localDir = $("localDir").value.trim(); if (localDir) resource.local_dir = localDir;
         const nextKey = isModel ? modelKey(resource) : datasetKey(resource);
         const duplicate = isModel

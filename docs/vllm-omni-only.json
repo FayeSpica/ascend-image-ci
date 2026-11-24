@@ -2,6 +2,12 @@
   "models": [
     {
       "platform": "huggingface",
+      "organization": "istupakov",
+      "model_name": "silero-vad-onnx",
+      "revision": "8b14476858ef240c50b3884bb38cc67290c1cc70"
+    },
+    {
+      "platform": "huggingface",
       "organization": "tencent",
       "model_name": "HunyuanImage-3.0-Instruct-Distil"
     },
@@ -210,6 +216,12 @@
   ],
   "a2": {
     "models": [
+      {
+        "platform": "huggingface",
+        "organization": "istupakov",
+        "model_name": "silero-vad-onnx",
+        "revision": "8b14476858ef240c50b3884bb38cc67290c1cc70"
+      },
       {
         "platform": "huggingface",
         "organization": "tencent",
@@ -423,6 +435,12 @@
     "models": [
       {
         "platform": "huggingface",
+        "organization": "istupakov",
+        "model_name": "silero-vad-onnx",
+        "revision": "8b14476858ef240c50b3884bb38cc67290c1cc70"
+      },
+      {
+        "platform": "huggingface",
         "organization": "tencent",
         "model_name": "HunyuanImage-3.0-Instruct-Distil"
       },
@@ -634,6 +652,12 @@
     "models": [
       {
         "platform": "huggingface",
+        "organization": "istupakov",
+        "model_name": "silero-vad-onnx",
+        "revision": "8b14476858ef240c50b3884bb38cc67290c1cc70"
+      },
+      {
+        "platform": "huggingface",
         "organization": "tencent",
         "model_name": "HunyuanImage-3.0-Instruct-Distil"
       },
@@ -843,6 +867,12 @@
   },
   "310p": {
     "models": [
+      {
+        "platform": "huggingface",
+        "organization": "istupakov",
+        "model_name": "silero-vad-onnx",
+        "revision": "8b14476858ef240c50b3884bb38cc67290c1cc70"
+      },
       {
         "platform": "huggingface",
         "organization": "Qwen",
