@@ -53,6 +53,10 @@ on:
         required: false
         type: string
         default: ''
+      omni_runtime_libraries:
+        description: 'Install the system libraries required by Omni’s OpenCV wheel'
+        type: boolean
+        default: false
       verify_mindiesd:
         description: 'Expected MindIE-SD package version in the pushed image'
         type: string
@@ -84,10 +88,12 @@ jobs:
             tag: arm64
     steps:
       - name: Checkout ${{ inputs.source_repo }}@${{ inputs.source_ref }}
+        id: source
         uses: actions/checkout@v6
         with:
           repository: ${{ inputs.source_repo }}
           ref: ${{ inputs.source_ref }}
+          persist-credentials: false
           fetch-depth: 0
           # vllm-ascend's build_aclnn.sh needs the catlass submodule sources in
           # the build context: it only falls back to `git submodule update`
@@ -177,6 +183,17 @@ jobs:
           tail -F "$RUNNER_TEMP/build-diag/resources.log" "$RUNNER_TEMP/build-diag/kernel.log" &
           echo $! > "$RUNNER_TEMP/build-diag/tail.pid"
 
+      - name: Prepare Omni runtime libraries
+        id: omni_recipe
+        if: ${{ inputs.omni_runtime_libraries }}
+        env:
+          SOURCE_DOCKERFILE: ${{ inputs.dockerfile }}
+        run: |
+          file="$RUNNER_TEMP/Dockerfile.omni"
+          cp "$SOURCE_DOCKERFILE" "$file"
+          printf '\n%s\n' 'RUN apt-get update && apt-get install -y --no-install-recommends libxcb1 libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*' >> "$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
       # Push to a per-arch tag (not push-by-digest): Quay garbage-collects
       # untagged digests, which can race with slow builds and break the merge.
       # These interim per-arch tags are pruned by the merge job after the
@@ -185,10 +202,11 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ${{ inputs.build_context }}
-          file: ${{ inputs.dockerfile }}
+          file: ${{ steps.omni_recipe.outputs.file || inputs.dockerfile }}
           platforms: ${{ matrix.arch.platform }}
           push: true
           provenance: false
+          labels: org.opencontainers.image.revision=${{ steps.source.outputs.commit }}
           tags: ${{ inputs.image }}:${{ inputs.image_tag }}-${{ matrix.arch.tag }}
           build-args: |
             ${{ inputs.build_args }}

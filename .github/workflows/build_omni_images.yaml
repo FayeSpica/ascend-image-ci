@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       omni_repo:
-        description: 'vllm-omni GitHub repository (owner/name)'
+        description: 'vllm-omni GitHub repository (owner/name or GitHub URL)'
         type: string
         required: true
         default: 'vllm-project/vllm-omni'
@@ -34,6 +34,9 @@ on:
         type: string
         required: true
         default: 'quay.io/fayeomni/vllm-omni'
+      mindiesd_version:
+        description: 'Optional expected MindIE-SD version in each candidate image'
+        type: string
       omni_tag:
         description: 'Target vllm-omni tag without the variant suffix'
         type: string
@@ -43,7 +46,21 @@ permissions:
   contents: read
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      repo: ${{ steps.repo.outputs.repo }}
+    steps:
+      - id: repo
+        env:
+          OMNI_REPO: ${{ inputs.omni_repo }}
+        run: |
+          repo=${OMNI_REPO#https://github.com/}
+          repo=${repo%.git}
+          [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
   omni:
+    needs: source
     name: vllm-omni (${{ matrix.variant.key }})
     strategy:
       fail-fast: false
@@ -59,9 +76,10 @@ jobs:
             suffix: '-310p'
     uses: ./.github/workflows/_build_push_image.yaml
     with:
-      source_repo: ${{ inputs.omni_repo }}
+      source_repo: ${{ needs.source.outputs.repo }}
       source_ref: ${{ inputs.omni_commit || inputs.omni_ref }}
       dockerfile: docker/Dockerfile.npu
+      omni_runtime_libraries: true
       image: ${{ inputs.omni_image }}
       image_tag: ${{ inputs.omni_tag }}${{ matrix.variant.suffix }}
       artifact_key: ${{ matrix.variant.key }}
@@ -69,5 +87,5 @@ jobs:
         VLLM_ASCEND_IMAGE=${{ inputs.vllm_ascend_image }}
         VLLM_ASCEND_VERSION=${{ inputs.vllm_ascend_base_tag }}
         VLLM_ASCEND_DEVICE_SUFFIX=${{ matrix.variant.suffix }}
-      verify_mindiesd: '3.3.0'
+      verify_mindiesd: ${{ inputs.mindiesd_version }}
     secrets: inherit

@@ -52,16 +52,16 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     uses: ./.github/workflows/_build_push_image.yaml
     with:
-      source_repo: ${{ github.repository }}
-      source_ref: ${{ github.sha }}
-      dockerfile: docker/vllm-omni/Dockerfile.npu
+      source_repo: vllm-project/vllm-omni
+      source_ref: ${{ needs.prepare.outputs.sha }}
+      dockerfile: docker/Dockerfile.npu
+      omni_runtime_libraries: true
       image: quay.io/fayeomni/vllm-omni
       image_tag: ${{ needs.prepare.outputs.tag }}${{ matrix.suffix }}
       artifact_key: ${{ matrix.key }}
       build_args: |
-        VLLM_ASCEND_BASE=${{ matrix.base }}
-        VLLM_OMNI_COMMIT=${{ needs.prepare.outputs.sha }}
-        PATCH_310P_TRITON_RESIDUE=${{ matrix.patch }}
+        VLLM_ASCEND_IMAGE=${{ matrix.base_image }}
+        VLLM_ASCEND_VERSION=${{ matrix.base_version }}
     secrets: inherit
 
   publish:

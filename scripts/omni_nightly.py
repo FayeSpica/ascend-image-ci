@@ -8,7 +8,6 @@ import time
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
@@ -68,11 +67,13 @@ def prepare():
         raise ValueError('Cannot resolve upstream main to one full commit SHA')
     sha = sha[0]
     tag = 'nightly'
-    dockerfile = Path(__file__).resolve().parents[1] / 'docker/vllm-omni/Dockerfile.npu'
-    defaults = dict(re.findall(r'^ARG (VLLM_ASCEND_IMAGE|VLLM_ASCEND_TAG)=(.+)$',
-                               dockerfile.read_text(), re.MULTILINE))
+    recipe_url = f'https://raw.githubusercontent.com/vllm-project/vllm-omni/{sha}/docker/Dockerfile.npu'
+    with urlopen(recipe_url, timeout=60) as response:
+        dockerfile = response.read().decode()
+    defaults = dict(re.findall(r'^ARG (VLLM_ASCEND_IMAGE|VLLM_ASCEND_VERSION)=(.+)$',
+                               dockerfile, re.MULTILINE))
     base_image = os.environ.get('BASE_IMAGE') or defaults['VLLM_ASCEND_IMAGE']
-    base_tag = os.environ.get('BASE_TAG') or defaults['VLLM_ASCEND_TAG']
+    base_tag = os.environ.get('BASE_TAG') or defaults['VLLM_ASCEND_VERSION']
     # These values enter a newline-separated Docker build-args input.
     if not re.fullmatch(r'[a-z0-9][a-z0-9._/-]*', base_image):
         raise ValueError('Invalid base image repository')
@@ -83,8 +84,8 @@ def prepare():
     for key, suffix in VARIANTS:
         ref = f'{base_image}:{base_tag}{suffix}'
         digest = inspect(ref, os.environ['SOURCE_AUTH'])
-        matrix.append(dict(key=key, suffix=suffix, base=f'{base_image}@{digest}',
-                           patch='1' if suffix == '-310p' else '0'))
+        matrix.append(dict(key=key, suffix=suffix, base_image=base_image,
+                           base_version=f'{base_tag}{suffix}@{digest}'))
         summary(f'Base {key}: `{ref}` → `{digest}`')
     output('release_tag', f"nightly-{datetime.now(ZoneInfo('Asia/Shanghai')):%Y%m%d}-{sha[:7]}")
     output('sha', sha)

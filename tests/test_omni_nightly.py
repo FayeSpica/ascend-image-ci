@@ -3,9 +3,7 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -63,20 +61,33 @@ class NightlyTests(unittest.TestCase):
 
     def test_default_bases_and_shared_sha(self):
         with patch.object(nightly, 'run', return_value=(SHA + '\trefs/heads/main\n').encode()), \
+                patch.object(nightly, 'urlopen') as opened, \
                 patch.object(nightly, 'inspect', return_value=DIGEST) as inspect, \
                 patch.object(nightly, 'output') as output:
+            opened.return_value.__enter__.return_value.read.return_value = (
+                b'ARG VLLM_ASCEND_IMAGE=quay.io/atlas-ci/vllm-ascend\n'
+                b'ARG VLLM_ASCEND_VERSION=v0.34.0\n'
+            )
             nightly.prepare()
+            self.assertIn(f"/{SHA}/docker/Dockerfile.npu", opened.call_args.args[0])
             self.assertEqual([c.args[0] for c in inspect.call_args_list], [
                 'quay.io/atlas-ci/vllm-ascend:v0.34.0' + suffix for _, suffix in nightly.VARIANTS])
             outputs = dict(c.args for c in output.call_args_list)
             self.assertEqual(outputs['sha'], SHA)
             self.assertEqual(outputs['tag'], 'nightly')
-            self.assertEqual(len(json.loads(outputs['matrix'])['include']), 4)
+            matrix = json.loads(outputs['matrix'])['include']
+            self.assertEqual([item['base_version'] for item in matrix], [
+                f'v0.34.0{suffix}@{DIGEST}' for _, suffix in nightly.VARIANTS])
 
     def test_base_failure_emits_no_build_outputs(self):
         with patch.object(nightly, 'run', return_value=(SHA + '\trefs/heads/main\n').encode()), \
+                patch.object(nightly, 'urlopen') as opened, \
                 patch.object(nightly, 'inspect', side_effect=ValueError('missing base')), \
                 patch.object(nightly, 'output') as output:
+            opened.return_value.__enter__.return_value.read.return_value = (
+                b'ARG VLLM_ASCEND_IMAGE=quay.io/atlas-ci/vllm-ascend\n'
+                b'ARG VLLM_ASCEND_VERSION=v0.34.0\n'
+            )
             with self.assertRaises(ValueError):
                 nightly.prepare()
             output.assert_not_called()
@@ -162,30 +173,6 @@ class NightlyTests(unittest.TestCase):
             request = opened.call_args.args[0]
             self.assertTrue(request.full_url.endswith('/manifests/nightly-20200101-aaaaaaa'))
             self.assertEqual(request.method, 'DELETE')
-
-    def test_dockerfile_checkout_sha_and_branch(self):
-        dockerfile = Path('docker/vllm-omni/Dockerfile.npu').read_text()
-        checkout = dockerfile.split('RUN set -euo pipefail; ', 1)[1].split('\nWORKDIR', 1)[0]
-        checkout = 'set -euo pipefail; ' + checkout.replace('\\\n', '')
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp) / 'source'
-            subprocess.run(['git', 'init', '-b', 'main', str(repo)], check=True, capture_output=True)
-            subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-                            'commit', '--allow-empty', '-m', 'first'], check=True, capture_output=True)
-            first = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD']).decode().strip()
-            subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-                            'commit', '--allow-empty', '-m', 'second'], check=True, capture_output=True)
-            head = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD']).decode().strip()
-            subprocess.run(['git', '-C', str(repo), 'tag', 'release', first], check=True)
-            for name, commit, ref, expected in [('pinned', first, 'main', first),
-                                                 ('branch', '', 'main', head),
-                                                 ('tag', '', 'release', first)]:
-                env = dict(os.environ, VLLM_OMNI_COMMIT=commit, VLLM_OMNI_REF=ref,
-                           VLLM_OMNI_REPO=repo.as_uri(), APP_DIR=str(Path(tmp) / name))
-                subprocess.run(['bash', '-c', checkout], env=env, check=True, capture_output=True)
-                actual = subprocess.check_output(['git', '-C', env['APP_DIR'], 'rev-parse', 'HEAD']).decode().strip()
-                self.assertEqual(actual, expected)
-
 
 if __name__ == '__main__':
     unittest.main()

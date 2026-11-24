@@ -1,12 +1,4 @@
-# Validation workflow: test-build the vllm-omni NPU CI image
-# (docker/vllm-omni/Dockerfile.npu) against an A3 base image to confirm it
-# builds successfully.
-#
-# The Dockerfile clones vllm-omni at build time (default branch: main) instead
-# of COPYing a local context, so the build context here is just this repo.
-# On success the image is pushed to quay.io/fayeomni/temp:omni-a3-ci.
-#
-# The .a3 variant targets Ascend A3 (arm64), so it builds on an arm64 runner.
+# Build the upstream Omni Dockerfile against an A3 arm64 base.
 name: Test CI image build
 
 on:
@@ -19,14 +11,13 @@ on:
       vllm_ascend_tag:
         description: 'Base vllm-ascend tag (FROM)'
         type: string
-        default: 'v0.23.0-4885d8e-a3'
+        default: 'v0.34.0-a3'
       vllm_omni_ref:
-        description: 'vllm-omni branch/tag/commit to clone into the image'
+        description: 'vllm-omni branch/tag/commit to check out'
         type: string
         default: 'main'
   pull_request:
     paths:
-      - 'docker/vllm-omni/Dockerfile.npu'
       - '.github/workflows/test_build_omni_ci_image.yaml'
 
 permissions:
@@ -39,6 +30,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          repository: vllm-project/vllm-omni
+          ref: ${{ inputs.vllm_omni_ref || 'main' }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Free up disk space
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
@@ -61,12 +57,11 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: docker/vllm-omni/Dockerfile.npu
+          file: docker/Dockerfile.npu
           platforms: linux/arm64
           push: true
           provenance: false
           tags: quay.io/fayeomni/temp:omni-a3-ci
           build-args: |
             VLLM_ASCEND_IMAGE=${{ inputs.vllm_ascend_image || 'quay.io/atlas-ci/vllm-ascend' }}
-            VLLM_ASCEND_TAG=${{ inputs.vllm_ascend_tag || 'v0.23.0-4885d8e-a3' }}
-            VLLM_OMNI_REF=${{ inputs.vllm_omni_ref || 'main' }}
+            VLLM_ASCEND_VERSION=${{ inputs.vllm_ascend_tag || 'v0.34.0-a3' }}

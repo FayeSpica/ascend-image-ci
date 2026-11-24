@@ -3,9 +3,7 @@
 CI workflows for building and publishing multi-architecture Ascend/NPU container
 images (`linux/amd64` and `linux/arm64`). Ascend builds use Dockerfiles from
 [vllm-project/vllm-ascend](https://github.com/vllm-project/vllm-ascend);
-the standard Omni build uses this repository's
-[`docker/vllm-omni/Dockerfile.npu`](docker/vllm-omni/Dockerfile.npu) and clones
-[vllm-project/vllm-omni](https://github.com/vllm-project/vllm-omni) at build time.
+Omni builds use `docker/Dockerfile.npu` from the checked-out [vLLM-Omni](https://github.com/vllm-project/vllm-omni) revision. The publishing workflows add the system libraries required by the OpenCV wheel when building that recipe.
 
 ## Standard release process
 
@@ -149,12 +147,9 @@ in UTC), with a manual trigger for reruns. GitHub schedules can be delayed.
 Each run resolves the latest `vllm-project/vllm-omni` main commit once, then
 builds A2/A3/A5/310P for both amd64 and arm64 using that exact SHA.
 
-The default base repository and tag come from `VLLM_ASCEND_IMAGE` and `VLLM_ASCEND_TAG` in `docker/vllm-omni/Dockerfile.npu`, with `-a3`, `-a5`, and `-310p` suffixes. Optional Actions variables `OMNI_NIGHTLY_BASE_IMAGE` and
+The default base repository and tag come from `VLLM_ASCEND_IMAGE` and `VLLM_ASCEND_VERSION` in the pinned Omni revision’s `docker/Dockerfile.npu`, with `-a3`, `-a5`, and `-310p` suffixes. Optional Actions variables `OMNI_NIGHTLY_BASE_IMAGE` and
 `OMNI_NIGHTLY_BASE_TAG` override the repository and unsuffixed tag. Each base
 manifest must include both architectures and is pinned by digest for the run.
-The Dockerfile also accepts `VLLM_ASCEND_BASE` as a complete image reference
-and `VLLM_OMNI_COMMIT` as a full commit SHA; existing branch/tag builds retain
-their `VLLM_OMNI_REF` behavior when no commit is supplied.
 
 Images are first built in `quay.io/fayeomni/vllm-omni` using rolling tags:
 `nightly`, `nightly-a3`, `nightly-a5`, and `nightly-310p`. Each run overwrites
@@ -211,11 +206,10 @@ with GitHub Pages through `deploy-pages.yaml`.
 - `.github/workflows/build_images.yaml` — Ascend build and optional upstream A2/A3 Omni build.
 - `.github/workflows/build_omni_nightly.yaml` — scheduled Omni builds and automatic retag to ascend.
 - `scripts/omni_nightly.py` — resolve pinned inputs and verify/promote nightly manifests.
-- `.github/workflows/build_omni_images.yaml` — four-variant Omni build using the local Dockerfile.
+- `.github/workflows/build_omni_images.yaml` — four-variant Omni build using the upstream Dockerfile.
 - `.github/workflows/_build_push_image.yaml` — reusable multi-architecture build and manifest merge.
 - `.github/workflows/retag_image.yaml` — copy validated Ascend images to `atlas-ci`.
 - `.github/workflows/retag_image_to_ascend.yaml` — copy validated Omni images to `ascend`.
-- `docker/vllm-omni/Dockerfile.npu` — Omni image dependencies and source installation.
 
 ### Omni nightly 历史保留
 
