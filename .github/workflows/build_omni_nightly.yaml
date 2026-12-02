@@ -2,8 +2,8 @@ name: Build Omni nightly
 
 on:
   schedule:
-    # 02:00 Asia/Shanghai, daily (GitHub schedules may be delayed).
-    - cron: '0 18 * * *'
+    # 02:17 Asia/Shanghai, daily (GitHub schedules may be delayed).
+    - cron: '17 18 * * *'
   workflow_dispatch:
 
 permissions:
