@@ -1,0 +1,50 @@
+name: Merge prebuilt Ascend 0.35.0 A5 images
+
+on:
+  workflow_dispatch:
+  # Allows this one-off release to run from its own branch.
+  push:
+    tags: [ci-publish-v0.35.0-e1ee54b6-a5]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quay-vllm-ascend-v0.35.0-e1ee54b6-a5
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IMAGE: quay.io/fayeomni/vllm-ascend
+      TAG: v0.35.0-e1ee54b6-a5
+      AMD64: sha256:6d5440c6c8bebdb77bb087156e018627ebba72d60c87e7b16560724e2848c9c7
+      ARM64: sha256:fe3e420b0c3d882b09d0a0d59d40a72e20fb9c91c5158e809c73435e47553d3f
+    steps:
+      - name: Log in to Quay
+        uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ vars.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Verify source manifests and publish the A5 index
+        shell: bash
+        run: |
+          verify_index() {
+            jq -e --arg amd64 "$AMD64" --arg arm64 "$ARM64" '
+              (.manifests | length == 2) and
+              ([.manifests[] | [.platform.os, .platform.architecture, .digest]] | sort)
+              == [["linux", "amd64", $amd64], ["linux", "arm64", $arm64]]
+            ' > /dev/null
+          }
+
+          docker buildx imagetools create --dry-run "$IMAGE@$AMD64" "$IMAGE@$ARM64" | verify_index
+          docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          docker buildx imagetools inspect --raw "$IMAGE:$TAG" | verify_index
+          docker buildx imagetools inspect "$IMAGE:$TAG"
