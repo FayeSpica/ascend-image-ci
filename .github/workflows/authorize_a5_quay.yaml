@@ -1,0 +1,80 @@
+name: Authorize direct Quay uploads for prebuilt A5
+
+on:
+  push:
+    tags: [ci-authorize-v0.35.0-e1ee54b6-a5-1]
+
+permissions:
+  contents: read
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Encrypt short-lived repository tokens to the build hosts
+        shell: bash
+        env:
+          QUAY_USERNAME: ${{ vars.QUAY_USERNAME }}
+          QUAY_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import time
+          import urllib.parse
+          import urllib.request
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, request, fp, code, msg, headers, new_url):
+                  return None
+
+          repo = "fayeomni/vllm-ascend"
+          url = "https://quay.io/v2/auth?" + urllib.parse.urlencode(
+              {"service": "quay.io", "scope": f"repository:{repo}:pull,push"}
+          )
+          user = os.environ.pop("QUAY_USERNAME")
+          password = os.environ.pop("QUAY_PASSWORD")
+          authorization = base64.b64encode(f"{user}:{password}".encode()).decode()
+          request = urllib.request.Request(url, headers={"Authorization": f"Basic {authorization}"})
+          opener = urllib.request.build_opener(NoRedirect)
+          output = Path("encrypted")
+          output.mkdir(mode=0o700)
+          for arch in ("arm64", "amd64"):
+              with opener.open(request, timeout=15) as response:
+                  data = json.load(response)
+              token = data.get("token") or data["access_token"]
+              payload = token.split(".")[1]
+              claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+              access = claims.get("access", [])
+              lifetime = claims["exp"] - int(time.time())
+              if (
+                  len(access) != 1 or access[0].get("name") != repo
+                  or access[0].get("type") != "repository"
+                  or set(access[0].get("actions", [])) != {"pull", "push"}
+                  or not 0 < lifetime <= 3700
+              ):
+                  raise SystemExit("Quay did not grant the expected short-lived, repository-scoped push authorization")
+              config = json.dumps({"auths": {"quay.io": {"registrytoken": token}}}).encode()
+              subprocess.run(
+                  ["openssl", "cms", "-encrypt", "-binary", "-aes256", "-outform", "DER",
+                   "-out", str(output / f"{arch}.cms"),
+                   "-recip", f".github/a5-quay-recipients/{arch}.pem", "-keyopt", "rsa_padding_mode:oaep"],
+                  input=config, check=True,
+              )
+              print(f"Encrypted {arch} authorization with a lifetime of {lifetime} seconds")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-quay-build-host-authorization
+          path: encrypted/*.cms
+          if-no-files-found: error
+          retention-days: 1
