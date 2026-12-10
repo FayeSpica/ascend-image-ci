@@ -1,0 +1,30 @@
+name: Retry Ascend 0.35 A5 with serial FlashAttention compilation
+
+on:
+  push:
+    branches: ['dot/a5-035-serial-build']
+    paths: ['.github/workflows/retry-a5-035-serial.yaml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retry-ascend-035-a5-serial
+  cancel-in-progress: false
+
+jobs:
+  ascend-a5:
+    uses: ./.github/workflows/_build_push_image.yaml
+    with:
+      source_repo: vllm-project/vllm-ascend
+      source_ref: e1ee54b6c8d540091511bc13b51c16097e3a79ea
+      dockerfile: Dockerfile.a5
+      image: quay.io/fayeomni/vllm-ascend
+      image_tag: v0.35.0-e1ee54b6-a5
+      artifact_key: ascend-a5
+      max_jobs: '2'
+      build_args: |
+        VLLM_TAG=v0.35.0
+        PIP_INDEX_URL=https://pypi.org/simple
+        MOONCAKE_INDEX_URL=https://pypi.org/simple
+    secrets: inherit
