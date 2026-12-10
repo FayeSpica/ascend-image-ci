@@ -154,6 +154,11 @@ jobs:
           if needle not in text:
               raise SystemExit("Expected vllm-ascend install command not found")
           text = text.replace(needle, 'echo "[build-diag] MAX_JOBS=$MAX_JOBS CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS" && test "$MAX_JOBS" = "${BUILD_DIAG_EXPECTED_JOBS}" && python3 -m pip install -v -e /vllm-workspace/vllm-ascend/')
+          if p.name == "Dockerfile.a5":
+              flash_pip = "FLASH_ATTN_BUILD_NPU=950 python3 -m pip install"
+              if text.count(flash_pip) != 1:
+                  raise SystemExit("Expected one A5 FlashAttention install command")
+              text = text.replace(flash_pip, "FLASH_ATTN_BUILD_JOBS=1 " + flash_pip, 1)
           lines = text.splitlines()
           for i in reversed(range(len(lines))):
               if lines[i].startswith("FROM "):
