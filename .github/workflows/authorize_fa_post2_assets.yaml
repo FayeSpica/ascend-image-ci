@@ -1,0 +1,48 @@
+name: Authorize direct post2 release asset uploads
+
+on:
+  push:
+    tags: [ci-authorize-fa-060-post2-assets-1]
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Encrypt the run-scoped upload credential
+        env:
+          RELEASE_UPLOAD_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          umask 077
+          mkdir encrypted
+          for arch in arm64 amd64; do
+            printf '%s' "$RELEASE_UPLOAD_TOKEN" |
+              openssl cms -encrypt -binary -aes256 -outform DER \
+                -out "encrypted/$arch.cms" -recip "docker/flash-attn-post2/$arch-upload.pem" \
+                -keyopt rsa_padding_mode:oaep
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fa-post2-encrypted-upload-credentials
+          path: encrypted/*.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep the credential valid while the authorized hosts upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          for attempt in {1..55}; do
+            if gh release view flash-attn-npu-v0.6.0.post2 --json assets --jq '[.assets[] | select(.state == "uploaded")] | length' | grep -Fxq 4; then
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
