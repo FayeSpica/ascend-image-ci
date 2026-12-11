@@ -27,6 +27,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Free up disk space
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        with:
+          tool-cache: true
+          docker-images: false
       - uses: docker/login-action@v4
         with:
           registry: quay.io
@@ -55,6 +60,7 @@ jobs:
             docker buildx build --platform "linux/$ARCH" --provenance=false --push \
               --build-arg "ASCEND_BASE=quay.io/atlas-ci/vllm-ascend@sha256:$digest" \
               --tag "$IMAGE:$VERSION$suffix-$ARCH" "$ctx"
+            docker buildx prune --all --force
           done
 
   merge:
