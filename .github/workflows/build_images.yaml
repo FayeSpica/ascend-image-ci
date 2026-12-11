@@ -28,6 +28,10 @@ on:
         description: 'Build only the A5 variant when ascend is selected'
         type: boolean
         default: false
+      a3_fa_post2:
+        description: 'Build only A3 with flash-attn-npu 0.6.0.post2 under a separate candidate tag'
+        type: boolean
+        default: false
       vllm_tag:
         description: 'vLLM tag/branch (VLLM_TAG build-arg, git clone -b). Ignored when vllm_commit is set. A pre-tag release branch like releases/v0.24.0 is allowed; the published image tag uses the branch basename (v0.24.0).'
         type: string
@@ -84,6 +88,8 @@ jobs:
         id: vars
         env:
           TARGETS: ${{ inputs.targets }}
+          A5_ONLY: ${{ inputs.a5_only }}
+          A3_FA_POST2: ${{ inputs.a3_fa_post2 }}
           VLLM_TAG: ${{ inputs.vllm_tag }}
           VLLM_COMMIT_IN: ${{ inputs.vllm_commit }}
           ASCEND_REF: ${{ inputs.ascend_ref }}
@@ -93,6 +99,10 @@ jobs:
           OMNI_TAG_IN: ${{ inputs.omni_tag }}
         run: |
           set -euo pipefail
+          if [[ "$A3_FA_POST2" == true && ( "$TARGETS" != ascend || "$A5_ONLY" == true ) ]]; then
+            echo "::error::a3_fa_post2 requires targets=ascend and a5_only=false"
+            exit 1
+          fi
           # Normalize a git ref into a docker-tag-safe fragment. The raw inputs
           # are still used verbatim for checkout / VLLM_TAG build-arg, so this
           # only affects the published tag:
@@ -139,6 +149,7 @@ jobs:
             PATCH_FRAG="-patch$(printf '%s' "${PATCH_REFS_IN}" | tr ',' '-' | tr -d '[:space:]')"
           fi
           ASCEND_TAG="${V}-${A}${PATCH_FRAG}"
+          if [[ "$A3_FA_POST2" == true ]]; then ASCEND_TAG="${ASCEND_TAG}-fa-post2"; fi
           echo "ascend_tag=${ASCEND_TAG}" >> "$GITHUB_OUTPUT"
 
           if [[ -n "$OMNI_TAG_IN" ]]; then
@@ -180,6 +191,21 @@ jobs:
             max_jobs: '2'
         exclude:
           - variant:
+              key: ${{ inputs.a3_fa_post2 && 'ascend-a2' || 'none' }}
+              dockerfile: Dockerfile
+              suffix: ''
+              max_jobs: ''
+          - variant:
+              key: ${{ inputs.a3_fa_post2 && 'ascend-310p' || 'none' }}
+              dockerfile: Dockerfile.310p
+              suffix: '-310p'
+              max_jobs: ''
+          - variant:
+              key: ${{ inputs.a3_fa_post2 && 'ascend-a5' || 'none' }}
+              dockerfile: Dockerfile.a5
+              suffix: '-a5'
+              max_jobs: '2'
+          - variant:
               key: ${{ inputs.a5_only && 'ascend-a2' || 'none' }}
               dockerfile: Dockerfile
               suffix: ''
@@ -207,6 +233,7 @@ jobs:
       build_args: |
         VLLM_TAG=${{ inputs.vllm_tag }}
         VLLM_COMMIT=${{ needs.prep.outputs.vllm_commit }}
+        ${{ inputs.a3_fa_post2 && 'FLASH_ATTN_NPU_VERSION=0.6.0.post2' || '' }}
         # The Dockerfiles default PIP_INDEX_URL/MOONCAKE_INDEX_URL to Chinese
         # mirrors (tuna/aliyun) that 403 GitHub-hosted runner IPs; use PyPI.
         PIP_INDEX_URL=https://pypi.org/simple
