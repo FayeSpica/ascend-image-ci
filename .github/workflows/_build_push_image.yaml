@@ -124,6 +124,51 @@ jobs:
             echo "Applied ${url}"
           done
 
+      - name: Use pinned FlashAttention NPU wheel for RC0
+        if: inputs.source_repo == 'vllm-project/vllm-ascend' && inputs.dockerfile != 'Dockerfile.310p'
+        id: fa
+        env:
+          DOCKERFILE: ${{ inputs.dockerfile }}
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            aarch64) sha=80cac6b88426b504f816358fcf8d5cc68c8df8fde061e0018c95ca3fb730fd7e ;;
+            x86_64) sha=f756ba2e4abf600708b8005b768ed626c129efcb6933b6103111d6be74d1dc4d ;;
+            *) exit 1 ;;
+          esac
+          dir=$(mktemp -d)
+          base=https://github.com/FayeSpica/ascend-image-ci/releases/download/flash-attn-npu-v0.6.0.post2
+          wheel="flash_attn_npu-0.6.0.post2-cp312-cp312-linux_$(uname -m).whl"
+          (
+            cd "$dir"
+            for file in "$wheel" "$wheel.sha256"; do
+              curl --fail --silent --show-error --location --retry 3 "$base/$file" -o "$file"
+            done
+            echo "$sha  $wheel" | sha256sum -c -
+            sha256sum -c "$wheel.sha256"
+          )
+          echo "context=fa_wheels=$dir" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path(os.environ["DOCKERFILE"])
+          recipe = path.read_text()
+          if recipe.count('ARG FLASH_ATTN_NPU_VERSION="0.6.0.post2"') != 1:
+              raise SystemExit("Unexpected FlashAttention NPU version")
+          start = recipe.index("    # Install flash-attention-npu" if path.name == "Dockerfile.a5"
+                               else "    # Keep the CANN env and --no-build-isolation")
+          end = recipe.index("\n", recipe.index('==${FLASH_ATTN_NPU_VERSION}" &&', start))
+          run = recipe.rindex("\nRUN ", 0, start) + len("\nRUN ")
+          install = """    python3 -m pip install --no-cache-dir --no-index --no-deps --force-reinstall /tmp/fa/*.whl && \\
+              python3 -c 'from importlib.metadata import version; assert version("flash-attn-npu") == "0.6.0.post2"' && \\"""
+          result = (recipe[:run] + "--mount=type=bind,from=fa_wheels,target=/tmp/fa "
+                    + recipe[run:start] + install + recipe[end:])
+          if "FLASH_ATTN_BUILD_NPU" in result:
+              raise SystemExit("Source build still present")
+          path.write_text(result)
+          PY
+          git diff -- "$DOCKERFILE"
+
       - name: Free up disk space
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
@@ -202,6 +247,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: ${{ inputs.build_context }}
+          build-contexts: ${{ steps.fa.outputs.context }}
           file: ${{ steps.omni_recipe.outputs.file || inputs.dockerfile }}
           platforms: ${{ matrix.arch.platform }}
           push: true
