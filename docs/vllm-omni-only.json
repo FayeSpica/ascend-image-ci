@@ -2,6 +2,11 @@
   "models": [
     {
       "platform": "huggingface",
+      "organization": "BreezeBlue",
+      "model_name": "Breeze-TTS-2"
+    },
+    {
+      "platform": "huggingface",
       "organization": "MiniMaxAI",
       "model_name": "MiniMax-H3-Image"
     },
@@ -217,15 +222,15 @@
       "platform": "huggingface",
       "organization": "Hothan",
       "dataset_name": "Omni-DuplexEval"
-    },
-    {
-      "platform": "huggingface",
-      "organization": "BreezeBlue",
-      "model_name": "Breeze-TTS-2"
     }
   ],
   "a2": {
     "models": [
+      {
+        "platform": "huggingface",
+        "organization": "BreezeBlue",
+        "model_name": "Breeze-TTS-2"
+      },
       {
         "platform": "huggingface",
         "organization": "MiniMaxAI",
@@ -443,11 +448,6 @@
         "platform": "huggingface",
         "organization": "Hothan",
         "dataset_name": "Omni-DuplexEval"
-      },
-      {
-        "platform": "huggingface",
-        "organization": "BreezeBlue",
-        "model_name": "Breeze-TTS-2"
       }
     ]
   },
@@ -455,6 +455,11 @@
     "models": [
       {
         "platform": "huggingface",
+        "organization": "BreezeBlue",
+        "model_name": "Breeze-TTS-2"
+      },
+      {
+        "platform": "huggingface",
         "organization": "MiniMaxAI",
         "model_name": "MiniMax-H3-Image"
       },
@@ -670,11 +675,6 @@
         "platform": "huggingface",
         "organization": "Hothan",
         "dataset_name": "Omni-DuplexEval"
-      },
-      {
-        "platform": "huggingface",
-        "organization": "BreezeBlue",
-        "model_name": "Breeze-TTS-2"
       }
     ]
   },
