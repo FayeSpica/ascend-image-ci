@@ -1,0 +1,15 @@
+FROM quay.io/ascend/vllm-omni@sha256:474ddefd9762204d855982c84bb52382e98f745519c68903af8d12d5c65753fc
+RUN --mount=type=bind,source=wheels,target=/wheels \
+    python3 -m pip install --no-cache-dir --no-index --no-deps /wheels/*.whl && \
+    python3 -c "import importlib.metadata as m,platform; assert platform.machine()=='aarch64'; assert m.version('mindiesd')=='3.4.0' and m.version('ascend-catlass-dsl')=='2.2.0' and m.version('vllm')=='0.35.0+empty' and m.version('torch-npu')=='2.13.0.post1'"
+WORKDIR /opt/candidate
+ENV VLLM_OMNI_TARGET_DEVICE=npu VLLM_TARGET_DEVICE=npu VLLM_WORKER_MULTIPROC_METHOD=spawn
+RUN python3 -m pip uninstall -y vllm-omni
+COPY vllm_omni/ vllm_omni/
+COPY requirements/ requirements/
+COPY setup.py pyproject.toml LICENSE README.md ./
+RUN VLLM_OMNI_VERSION_OVERRIDE=0.35.0+ga0826153c.npu python3 -m pip install --no-index --no-deps --no-build-isolation -e .
+WORKDIR /tmp
+RUN python3 -c "import importlib.util as u,importlib.metadata as m; assert m.version('vllm-omni')=='0.35.0+ga0826153c.npu'; assert u.find_spec('vllm_omni').origin.startswith('/opt/candidate/')"
+RUN --mount=type=bind,source=verify.py,target=/tmp/verify.py python3 -B /tmp/verify.py
+ENTRYPOINT []
