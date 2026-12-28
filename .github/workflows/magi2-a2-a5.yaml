@@ -1,0 +1,71 @@
+name: MAGI-2 A2 and A5 images
+on:
+  push:
+    branches: [ci/magi-2-a2-a5-a0826153c]
+permissions:
+  contents: read
+concurrency: magi2-a2-a5
+jobs:
+  release:
+    if: github.repository == 'FayeSpica/ascend-image-ci'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: a2
+            suffix: ''
+            digest: sha256:cb5812d9363863473c7a78c7a9036d53c1306c8fc7614981cbdc18f004a3419a
+          - device: a5
+            suffix: '-a5'
+            digest: sha256:095afe4b70f5771a03f803287ee095364e927929ad93a03f143fde8e41722e08
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 90
+    env:
+      IMAGE: quay.io/fayeomni/vllm-omni:magi-2-v0.35.0-a0826153c${{ matrix.suffix }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check approved context
+        env:
+          SOURCE_URL: ${{ secrets.MAGI2_RELEASE_CONTEXT_URL }}
+        run: |
+          curl --proto '=https' --retry 3 -fsS "$SOURCE_URL" -o "$RUNNER_TEMP/src.tar.gz"
+          echo "49a4470973d0f1fea2ff8a712a4bb41b74f069afd3e44a7303638dc4a92375f9  $RUNNER_TEMP/src.tar.gz" | sha256sum -c -
+          mkdir context
+          tar -xzf "$RUNNER_TEMP/src.tar.gz" -C context
+          sed -i 's/^mindiesd==3.3.4$/mindiesd==3.4.0/' context/requirements/npu.txt
+          grep -Fx 'mindiesd==3.4.0' context/requirements/npu.txt
+          cp docker/magi2/verify.py context/
+          bash docker/magi2/wheels.sh context
+      - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be
+        with:
+          tool-cache: true
+          docker-images: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ vars.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Require unused tag
+        run: |
+          set -o pipefail
+          curl -fsS "https://quay.io/api/v1/repository/fayeomni/vllm-omni/tag/?specificTag=${IMAGE##*:}" | jq -e '.tags==[]'
+      - uses: docker/build-push-action@v7
+        id: image
+        with:
+          context: ./context
+          file: docker/magi2/Dockerfile.npu
+          build-args: BASE_DIGEST=${{ matrix.digest }}
+          platforms: linux/arm64
+          network: none
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.revision=a0826153c31f98bab98e0255073b76311d945e39
+      - name: Inspect published manifest
+        run: |
+          docker buildx imagetools inspect "$IMAGE"
+          echo "${{ steps.image.outputs.digest }}"
