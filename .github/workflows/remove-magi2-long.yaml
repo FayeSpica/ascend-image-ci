@@ -1,0 +1,49 @@
+name: Remove replaced MAGI-2 long tags
+on:
+  push:
+    branches: [ops/remove-magi2-long-tags]
+permissions:
+  contents: read
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove exact tags and verify remaining tags
+        env:
+          QUAY_USER: ${{ vars.ASCEND_QUAY_USERNAME }}
+          QUAY_TOKEN: ${{ secrets.ASCEND_QUAY_PASSWORD }}
+        shell: python
+        run: |
+          import os, json, base64, urllib.request, urllib.error
+          base = 'https://quay.io/api/v1/repository/ascend/vllm-omni'
+          targets = {'magi-2-v0.35.0-a0826153c-a5': 'sha256:c9c20a18c4f4e100b613c739b5df3b6f1b82f1f2d1d761c7560dabba7202004c', 'magi-2-v0.35.0-a0826153c': 'sha256:b79f4234ca79dab1585a5b38d1d1a053727b53bbf98d4d0f46a9ce55fa26aa68', 'magi-2-v0.35.0-a0826153c-a3': 'sha256:074cbc2198b51ccc776d13849c140b6a10f84d2fb467d5e464172b851a0b6c1c'}
+          def inventory():
+              result = {}
+              page = 1
+              while True:
+                  with urllib.request.urlopen(base + '/tag/?limit=100&onlyActiveTags=true&page=' + str(page)) as r:
+                      data = json.load(r)
+                  result.update({t['name']: t['manifest_digest'] for t in data['tags']})
+                  if not data['has_additional']: return result
+                  page += 1
+          before = inventory()
+          for tag, digest in targets.items():
+              assert before.get(tag) == digest, 'Target changed: ' + tag
+              assert before.get(tag.replace('-v0.35.0-a0826153c','')) == digest, 'Replacement mismatch'
+          assert os.environ['QUAY_USER'] and os.environ['QUAY_TOKEN'], 'Missing credentials'
+          basic = base64.b64encode((os.environ['QUAY_USER'] + ':' + os.environ['QUAY_TOKEN']).encode()).decode()
+          authreq = urllib.request.Request('https://quay.io/v2/auth?service=quay.io&scope=repository:ascend/vllm-omni:*', headers={'Authorization': 'Basic ' + basic})
+          with urllib.request.urlopen(authreq) as r:
+              token = json.load(r)['token']
+          for tag in targets:
+              req = urllib.request.Request('https://quay.io/v2/ascend/vllm-omni/manifests/' + tag, method='DELETE', headers={'Authorization': 'Bearer ' + token})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      assert r.status == 202, 'Unexpected delete response'
+                      print('DELETE', tag, r.status)
+              except urllib.error.HTTPError as e:
+                  print('DELETE', tag, 'HTTP', e.code)
+                  raise SystemExit(1)
+          after = inventory()
+          assert after == {k: v for k, v in before.items() if k not in targets}, 'Post-delete inventory mismatch'
+          print('Verified: all three target tags removed; all other tags and digests unchanged.')
