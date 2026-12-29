@@ -1,0 +1,83 @@
+name: MAGI-2 openEuler CPU codec
+on:
+  push:
+    branches: [ci/magi2-oe-codec]
+permissions:
+  contents: read
+concurrency: magi2-oe-codec
+jobs:
+  release:
+    if: github.repository == 'FayeSpica/ascend-image-ci'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: magi-2-openeuler
+            arch: arm64
+            digest: sha256:b4921553aa98c130d5b4dd2ccf59f2d6a043e78327a8f17a12884e7953a4f032
+          - tag: magi-2-openeuler
+            arch: amd64
+            digest: sha256:a661609b84005e2c8d414f42778741a56c668a215812818bba40fee47d795c2c
+          - tag: magi-2-a3-openeuler
+            arch: arm64
+            digest: sha256:21de5b697c2dcb41fd3904e0322c8d74b5192254910e714958a2e209a7872504
+          - tag: magi-2-a3-openeuler
+            arch: amd64
+            digest: sha256:ce8df97e42124d49bdef8633ce20b7813122aeaec7d2a5891ab7184c55d6f71e
+          - tag: magi-2-a5-openeuler
+            arch: amd64
+            digest: sha256:0e2affba8c070066283eb2fdbf4757bfe29775780f8abca46156253256c76cfa
+          - tag: magi-2-a5-openeuler
+            arch: arm64
+            digest: sha256:c49ff62f4fca8833f9a9be9681009728e0feed1687cd1ceed59de59447abc31d
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    env:
+      IMAGE: quay.io/fayeomni/vllm-omni:${{ matrix.tag }}-rc2-${{ matrix.arch }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify CPU decoder wheel
+        run: |
+          mkdir context
+          cd context
+          arch=$(uname -m)
+          case "$arch" in
+            aarch64) hash=187383c26847db470a22a9aa8b15e45611dda594f3fdc1a6a32b670f1d7ddd82 ;;
+            x86_64) hash=de8e58e5f30692ee7cf92b1b313d0ffdeaac95148525ef2a865067fca0255246 ;;
+            *) exit 1 ;;
+          esac
+          wheel="torchcodec-0.17.0+cpu-cp312-cp312-manylinux_2_27_${arch}.manylinux_2_28_${arch}.whl"
+          curl -fsSL --retry 3 "https://download.pytorch.org/whl/cpu/${wheel/+/%2B}" -o "$wheel"
+          echo "$hash  $wheel" | sha256sum -c -
+      - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be
+        with:
+          tool-cache: true
+          docker-images: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ vars.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Require unused tag
+        run: |
+          set -o pipefail
+          curl -fsS "https://quay.io/api/v1/repository/fayeomni/vllm-omni/tag/?specificTag=${IMAGE##*:}" | jq -e '.tags==[]'
+      - uses: docker/build-push-action@v7
+        id: image
+        with:
+          context: ./context
+          file: docker/magi2/Dockerfile.codec
+          build-args: BASE_DIGEST=${{ matrix.digest }}
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.revision=a0826153c31f98bab98e0255073b76311d945e39
+      - name: Inspect published manifest
+        run: |
+          docker buildx imagetools inspect "$IMAGE"
+          echo "${{ steps.image.outputs.digest }}"

@@ -1,0 +1,5 @@
+ARG BASE_DIGEST
+FROM quay.io/fayeomni/vllm-omni@${BASE_DIGEST}
+RUN --mount=type=bind,source=.,target=/wheels \
+    python3 -m pip install --no-index --no-deps /wheels/*.whl && \
+    TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 -c "import torchcodec.decoders; assert torchcodec.__version__ == '0.17.0+cpu'"
