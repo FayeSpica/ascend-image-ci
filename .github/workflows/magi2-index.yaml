@@ -1,0 +1,22 @@
+name: Assemble MAGI-2 3.4.1 indexes
+on:
+  push:
+    branches: [ci/magi2-index-341]
+permissions:
+  contents: read
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ vars.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Publish verified pairs
+        run: |
+          repo=quay.io/fayeomni/vllm-omni
+          docker buildx imagetools create -t "$repo:magi-2-mindiesd3.4.1" "$repo@sha256:1472bea10da256ad8be188842197b1badc6629e30ad1883ec4c315a1e60bcc31" "$repo@sha256:177b8abb7988730968e3c3d58dcfbfb640a854991cc5bc53d54548bd903676d7"
+          docker buildx imagetools create -t "$repo:magi-2-mindiesd3.4.1-a3" "$repo@sha256:53b9bf37dc6291dc6bfd639fdb602e8c62786f37aedb2258b58b500ed13e56d4" "$repo@sha256:98818ddbd79a3f17aa00f1de0b3f5b1ff14515970a16da7d1111be40ba55c14f"
+          docker buildx imagetools create -t "$repo:magi-2-mindiesd3.4.1-a5" "$repo@sha256:f0d7d5ab2c7635894cb0a549bf0276052daa38dd1ca7903869fcc65c0bf82acd" "$repo@sha256:53d64e1db2c30050ff3fb9281cce0047b2c6e5812bb82f7db580f24d6017ec33"
