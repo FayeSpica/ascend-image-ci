@@ -1,0 +1,84 @@
+name: MAGI-2 AMD64 3.4.1
+on:
+  push:
+    branches: [ci/magi2-341-amd64]
+permissions:
+  contents: read
+concurrency: magi2-341-amd64
+jobs:
+  release:
+    if: github.repository == 'FayeSpica/ascend-image-ci'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: a2
+            suffix: ''
+            digest: sha256:cb5812d9363863473c7a78c7a9036d53c1306c8fc7614981cbdc18f004a3419a
+          - device: a3
+            suffix: '-a3'
+            digest: sha256:474ddefd9762204d855982c84bb52382e98f745519c68903af8d12d5c65753fc
+          - device: a5
+            suffix: '-a5'
+            digest: sha256:095afe4b70f5771a03f803287ee095364e927929ad93a03f143fde8e41722e08
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IMAGE: quay.io/fayeomni/vllm-omni:magi-2-mindiesd3.4.1${{ matrix.suffix }}-amd64
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Extract architecture-independent source and packaging files
+        run: |
+          mkdir context
+          for digest in \
+            86914a4fc7ad98ced7616890f2690032afe0217e88f1e44bdab52832efd185b8 \
+            f7cb31fe6c29da92eab3d4c5329877511d1754e38a129f23546fb5fd297b47a9 \
+            0e90f4f8529999833fd14e751bd855603adb2cac780278a968c212811042bab2
+          do
+            curl -fsSL --retry 3 "https://quay.io/v2/ascend/vllm-omni/blobs/sha256:$digest" -o "$RUNNER_TEMP/layer"
+            echo "$digest  $RUNNER_TEMP/layer" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/layer" --strip-components=2 -C context
+          done
+          test -f context/vllm_omni/diffusion/models/magi2/pipeline_magi2_base.py
+          sed -i 's/^mindiesd==3.4.0$/mindiesd==3.4.1/' context/requirements/npu.txt
+          grep -Fx 'mindiesd==3.4.1' context/requirements/npu.txt
+          cp docker/magi2/verify.py context/
+          mkdir context/wheels
+          cd context/wheels
+          curl -fsSLO --retry 3 https://files.pythonhosted.org/packages/4a/ef/8660b7680b3beace53de8a61e7f9ccdad41b40a800385ddc2f7b4a5afb59/mindiesd-3.4.1-cp312-cp312-manylinux_2_35_x86_64.whl
+          curl -fsSLO --retry 3 https://files.pythonhosted.org/packages/af/83/306dbac5f2496cd2e45bba80f8e34410f6039ac493bb829588bb38b65b28/ascend_catlass_dsl-2.2.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+          echo "72b4f679e47c0a821c46daba20e545c4bc5381e797f73a8ece52f060459e840e  $(ls mindiesd*.whl)" | sha256sum -c -
+          echo "835fdc1b5b7e3ee568d9744ff60b6ffafec128f7bd792287a6bc0c79fa68c8e9  $(ls ascend*.whl)" | sha256sum -c -
+      - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be
+        with:
+          tool-cache: true
+          docker-images: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ vars.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+      - name: Require unused tag
+        run: |
+          set -o pipefail
+          curl -fsS "https://quay.io/api/v1/repository/fayeomni/vllm-omni/tag/?specificTag=${IMAGE##*:}" | jq -e '.tags==[]'
+      - uses: docker/build-push-action@v7
+        id: image
+        with:
+          context: ./context
+          file: docker/magi2/Dockerfile.amd64
+          build-args: BASE_DIGEST=${{ matrix.digest }}
+          platforms: linux/amd64
+          network: none
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.revision=a0826153c31f98bab98e0255073b76311d945e39
+      - name: Inspect published manifest
+        run: |
+          docker buildx imagetools inspect "$IMAGE"
+          echo "${{ steps.image.outputs.digest }}"
