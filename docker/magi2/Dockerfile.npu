@@ -1,0 +1,10 @@
+ARG BASE_DIGEST=sha256:b79f4234ca79dab1585a5b38d1d1a053727b53bbf98d4d0f46a9ce55fa26aa68
+FROM quay.io/ascend/vllm-omni@${BASE_DIGEST}
+WORKDIR /opt/candidate
+RUN --mount=type=bind,target=/input \
+    grep -Fx 'mindiesd==3.4.0' requirements/npu.txt && \
+    sed -i 's/^mindiesd==3.4.0$/mindiesd==3.4.1/' requirements/npu.txt && \
+    python3 -m pip install --no-cache-dir --no-deps --no-index /input/mindiesd-3.4.1-*.whl && \
+    VLLM_OMNI_VERSION_OVERRIDE=0.35.0+ga0826153c.npu python3 -m pip install --no-cache-dir --no-index --no-deps --no-build-isolation -e .
+WORKDIR /tmp
+RUN --mount=type=bind,target=/input python3 -B /input/verify.py
