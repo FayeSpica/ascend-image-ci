@@ -2,7 +2,7 @@ ARG BASE_DIGEST
 FROM quay.io/ascend/vllm-ascend@${BASE_DIGEST}
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 RUN cat /etc/os-release && grep -qi openeuler /etc/os-release && \
-    yum install -y ffmpeg espeak-ng glib2 libgomp jemalloc libxcb mesa-libGL libglvnd-glx && \
+    yum --setopt=max_parallel_downloads=10 --setopt=install_weak_deps=False install -y ffmpeg espeak-ng glib2 libgomp jemalloc libxcb mesa-libGL libglvnd-glx && \
     yum clean all && ffmpeg -version && ffprobe -version
 WORKDIR /opt/candidate
 ENV LD_PRELOAD=libjemalloc.so.2 VLLM_OMNI_TARGET_DEVICE=npu VLLM_TARGET_DEVICE=npu VLLM_WORKER_MULTIPROC_METHOD=spawn
@@ -12,9 +12,8 @@ RUN --mount=type=bind,source=wheels,target=/wheels \
     source /usr/local/Ascend/nnal/atb/set_env.sh && \
     export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -m)-linux/devlib && \
     python3 -m pip install --no-index --no-deps /wheels/*.whl && \
-    python3 -m pip list --format=freeze | grep -Ei '^(torch|torch-npu|torchvision|torchaudio|vllm|vllm-ascend|ascend-catlass-dsl)==' | tee /tmp/base.constraints && \
+    python3 -m pip list --format=freeze | grep -Ei '^(torch|torch[-_]npu|torchvision|torchaudio|vllm|vllm[-_]ascend|ascend[-_]catlass[-_]dsl)==' | tee /tmp/base.constraints && \
     echo transformers==5.19.0 >>/tmp/base.constraints && \
-    PIP_EXTRA_INDEX_URL="https://mirrors.huaweicloud.com/ascend/repos/pypi https://ascend.devcloud.huaweicloud.com/cann/pypi/simple" \
     python3 -m pip install --no-cache-dir -c /tmp/base.constraints -r requirements/npu.txt --default-timeout=60 && \
     python3 -m pip install --no-cache-dir --no-deps 'step-audio2>=1.0.0' silero-vad==6.2.3
 COPY vllm_omni/ vllm_omni/

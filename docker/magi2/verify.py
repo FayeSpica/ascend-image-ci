@@ -1,6 +1,6 @@
 import ast, importlib.metadata as m
 from pathlib import Path
-for p,v in {'mindiesd':'3.4.1','ascend-catlass-dsl':'2.2.0','torch-npu':'2.13.0.post1','vllm':'0.35.0+empty','vllm-omni':'0.35.0+ga0826153c.npu'}.items():
+for p,v in {'mindiesd':'3.4.1','ascend-catlass-dsl':'2.2.0','torch':'2.13.0+cpu','transformers':'5.19.0','diffusers':'0.42.1','vllm':'0.35.0+empty','vllm-omni':'0.35.0+ga0826153c.npu'}.items():
     assert m.version(p)==v,p
     print(p,v)
 root=m.distribution('mindiesd').locate_file('mindiesd')
@@ -14,3 +14,9 @@ assert 'if not is_a5(' in Path('/opt/candidate/vllm_omni/diffusion/models/magi2/
 from packaging.requirements import Requirement
 deps = [Requirement(r) for r in m.requires('vllm-omni')]
 assert any(r.name == 'mindiesd' and str(r.specifier) == '==3.4.1' for r in deps)
+
+for line in Path('/tmp/base.constraints').read_text().splitlines():
+    package, expected = line.split('==')
+    assert m.version(package) == expected, line
+    print(package, expected)
+assert m.version('torch-npu').split('+')[0] == '2.13.0.post1'
